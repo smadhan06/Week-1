@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""
+Basic FAQ Chatbot for E-Commerce Policy (Week 1 task)
+- Rule-based + fuzzy-matching fallback
+- No external libraries required (uses difflib)
+- Edit / extend `FAQ_PAIRS` to add more Q/A from the Terms & Conditions
+"""
+
+import re
+from difflib import get_close_matches
+
+# --- FAQ database (question short label -> answer) ---
+FAQ_PAIRS = {
+    "account_registration":
+        "Customers must register with accurate personal details to use the platform.",
+    "age_requirement":
+        "Users must be at least 18 years old to create an account and place orders.",
+    "account_security":
+        "Customers are responsible for keeping their login credentials confidential.",
+    "accepted_payment_methods":
+        "We accept Credit/Debit cards, Net Banking, UPI, Wallets, and Cash On Delivery (COD).",
+    "cod_limits":
+        "Cash on Delivery is available only for orders below ₹10,000.",
+    "order_confirmation":
+        "Orders are confirmed via SMS and email once payment is completed or COD is accepted.",
+    "shipping_partners":
+        "We use trusted courier services for nationwide delivery.",
+    "estimated_delivery_time":
+        "Delivery is expected within 5–7 business days unless stated otherwise.",
+    "delivery_delays":
+        "Delays may occur due to weather, holidays, or unforeseen logistics issues.",
+    "tracking_orders":
+        "Customers can track orders through their account dashboard or email links.",
+    "product_returns":
+        "Returns are accepted within 7 days of delivery for eligible products.",
+    "return_pickup":
+        "A return pickup will be scheduled within 3 business days of approval.",
+    "refund_timeline":
+        "Refunds are processed within 5–10 business days after product verification.",
+    "refund_method":
+        "Refunds are made to the original payment method used during purchase.",
+    "cancellation_policy":
+        "Orders can be cancelled before shipment. Shipped orders must follow the return process.",
+    "non_returnable_items":
+        "Items such as innerwear, personal hygiene, and perishable goods are non-returnable.",
+    "warranty_claims":
+        "For warranty-related issues, customers must contact the manufacturer directly.",
+    "product_authenticity":
+        "We ensure all products listed are 100% genuine and verified.",
+    "incorrect_product":
+        "If you receive the wrong product, raise a complaint within 48 hours.",
+    "damaged_products":
+        "Report damaged products with photo evidence within 48 hours of delivery.",
+    "account_suspension":
+        "Accounts involved in misuse, fraud, or abuse may be suspended permanently.",
+    "promotional_offers":
+        "Discounts and offers are valid only during the promotional period.",
+    "coupon_usage":
+        "Only one coupon can be used per order unless explicitly mentioned.",
+    "price_changes":
+        "Prices may change without prior notice due to market fluctuations.",
+    "product_availability":
+        "Products shown as 'Out of Stock' are unavailable for purchase.",
+    "customer_support_hours":
+        "Support is available Monday to Saturday, 9:00 AM to 6:00 PM.",
+    "support_channels":
+        "Customers can contact us via email, phone, or live chat for help.",
+    "privacy_assurance":
+        "We do not share personal data with third parties without customer consent.",
+    "data_collection":
+        "Data is collected only to improve user experience and fulfill orders.",
+    "policy_updates":
+        "These terms may be revised periodically. Continued use indicates acceptance."
+}
+
+# Map keywords/phrases to the FAQ keys above for rule-based detection.
+KEYWORD_MAP = {
+    "register": "account_registration",
+    "registration": "account_registration",
+    "sign up": "account_registration",
+    "age": "age_requirement",
+    "18": "age_requirement",
+    "security": "account_security",
+    "password": "account_security",
+    "payment": "accepted_payment_methods",
+    "pay": "accepted_payment_methods",
+    "cod": "cod_limits",
+    "cash on delivery": "cod_limits",
+    "confirm": "order_confirmation",
+    "confirmation": "order_confirmation",
+    "ship": "shipping_partners",
+    "shipping": "shipping_partners",
+    "delivery time": "estimated_delivery_time",
+    "delivery": "estimated_delivery_time",
+    "delay": "delivery_delays",
+    "track": "tracking_orders",
+    "tracking": "tracking_orders",
+    "return": "product_returns",
+    "refund": "refund_timeline",
+    "pickup": "return_pickup",
+    "cancel": "cancellation_policy",
+    "non-returnable": "non_returnable_items",
+    "warranty": "warranty_claims",
+    "authentic": "product_authenticity",
+    "wrong product": "incorrect_product",
+    "damaged": "damaged_products",
+    "suspend": "account_suspension",
+    "suspended": "account_suspension",
+    "coupon": "coupon_usage",
+    "discount": "promotional_offers",
+    "price": "price_changes",
+    "stock": "product_availability",
+    "support": "customer_support_hours",
+    "help": "support_channels",
+    "privacy": "privacy_assurance",
+    "data": "data_collection",
+    "policy": "policy_updates",
+}
+
+# For fuzzy fallback: build a list of readable questions (labels)
+READABLE_QUESTIONS = {
+    "What are the accepted payment methods?": "accepted_payment_methods",
+    "How does COD work and any limits?": "cod_limits",
+    "What is the return policy?": "product_returns",
+    "How long for delivery?": "estimated_delivery_time",
+    "How to track my order?": "tracking_orders",
+    "How do refunds work?": "refund_timeline",
+    "Can I cancel an order?": "cancellation_policy",
+    "Which items are non-returnable?": "non_returnable_items",
+    "What are support hours and channels?": "customer_support_hours",
+    "How is my data used?": "data_collection",
+    "How to report damaged or wrong items?": "damaged_products",  # fuzzy target
+    "What if I receive a wrong product?": "incorrect_product"
+}
+# Precompute lists for fuzzy matching
+FUZZY_LOOKUP = list(READABLE_QUESTIONS.keys())
+
+# --- Helper functions ---
+def normalize(text: str) -> str:
+    """Lowercase and remove punctuation for easier matching."""
+    text = text.lower()
+    text = re.sub(r"[^\w\s]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+def rule_based_answer(user_input: str):
+    """Try to find an answer by keyword matching."""
+    normalized = normalize(user_input)
+    for keyword, faq_key in KEYWORD_MAP.items():
+        if keyword in normalized:
+            return FAQ_PAIRS.get(faq_key)
+    return None
+
+def fuzzy_answer(user_input: str, cutoff=0.6):
+    """
+    Fuzzy match the user's question against known example questions.
+    Returns the best matched FAQ answer or None.
+    """
+    matches = get_close_matches(user_input, FUZZY_LOOKUP, n=1, cutoff=cutoff)
+    if matches:
+        faq_key = READABLE_QUESTIONS[matches[0]]
+        return FAQ_PAIRS.get(faq_key)
+    return None
+
+def get_answer(user_input: str) -> str:
+    """Main function to get an answer for a user's query."""
+    if not user_input.strip():
+        return "Please ask a question about our policies (e.g., 'How long is delivery?')."
+    # 1) direct rule-based
+    answer = rule_based_answer(user_input)
+    if answer:
+        return answer
+    # 2) fuzzy fallback on example questions (use normalized input also)
+    answer = fuzzy_answer(user_input)
+    if answer:
+        return answer
+    # 3) try matching on normalized readable questions
+    normalized = normalize(user_input)
+    alt_matches = get_close_matches(normalized, [normalize(q) for q in FUZZY_LOOKUP], n=1, cutoff=0.6)
+    if alt_matches:
+        # find index to map back to original key
+        idx = [normalize(q) for q in FUZZY_LOOKUP].index(alt_matches[0])
+        rq = FUZZY_LOOKUP[idx]
+        faq_key = READABLE_QUESTIONS[rq]
+        return FAQ_PAIRS.get(faq_key)
+    # 4) fallback message
+    return ("Sorry, I couldn't find an exact answer in our policies. "
+            "Please contact support (email/phone/live chat) or rephrase your question. "
+            "You can ask about returns, refunds, delivery, payments, account security, etc.")
+
+# --- Console interface (simple) ---
+def run_console_chatbot():
+    print("E-Commerce Policy FAQ Chatbot")
+    print("Type 'exit' or 'quit' to end the chat.\n")
+    while True:
+        user = input("You: ").strip()
+        if user.lower() in ("exit", "quit"):
+            print("Chatbot: Thank you! Goodbye.")
+            break
+        response = get_answer(user)
+        print("Chatbot:", response, "\n")
+
+# If this file is executed directly, start the console chatbot.
+if __name__ == "__main__":
+    run_console_chatbot()
